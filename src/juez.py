@@ -41,7 +41,7 @@ def fetch_gate_candles_history(contract, interval, max_batches=12):
             f"https://{GATE_HOST}{GATE_PATH}/candlesticks"
             f"?contract={contract}&interval={interval}&from={start_ts}&to={end_ts}"
         )
-        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "LAB-ID-JUEZ/3.0"})
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "LAB-ID-JUEZ/3.1"})
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 batch = json.loads(resp.read().decode("ascii", errors="ignore"))
@@ -74,6 +74,7 @@ def compute_indicators(candles, ema_len=100, lookback=20, rsi_len=14):
     highs = [c["h"] for c in candles]
     lows = [c["l"] for c in candles]
     opens = [c["o"] for c in candles]
+    vols = [c["v"] for c in candles]
 
     ema = [0.0] * n
     ema20 = [0.0] * n
@@ -82,6 +83,8 @@ def compute_indicators(candles, ema_len=100, lookback=20, rsi_len=14):
     bb_low = [0.0] * n
     lowest_prev = [0.0] * n
     highest_prev = [0.0] * n
+    vol_sma20 = [0.0] * n
+    vol_delta = [0.0] * n
 
     alpha_t = 2.0 / (ema_len + 1.0)
     alpha_20 = 2.0 / 21.0
@@ -92,6 +95,13 @@ def compute_indicators(candles, ema_len=100, lookback=20, rsi_len=14):
     gains = [0.0] * n
     losses = [0.0] * n
 
+    for i in range(n):
+        rng = highs[i] - lows[i]
+        if rng > 0:
+            vol_delta[i] = vols[i] * ((2.0 * closes[i] - highs[i] - lows[i]) / rng)
+        if i >= 20:
+            vol_sma20[i] = sum(vols[i - 20:i]) / 20.0
+
     for i in range(1, n):
         ema[i] = closes[i] * alpha_t + ema[i - 1] * (1.0 - alpha_t)
         ema20[i] = closes[i] * alpha_20 + ema20[i - 1] * (1.0 - alpha_20)
@@ -101,7 +111,8 @@ def compute_indicators(candles, ema_len=100, lookback=20, rsi_len=14):
         gains[i] = diff if diff > 0 else 0.0
         losses[i] = -diff if diff < 0 else 0.0
 
-    for i in range(max(ema_len, lookback, rsi_len, 50), n):
+    warmup = max(ema_len, lookback, rsi_len, 50)
+    for i in range(warmup, n):
         atr[i] = sum(tr_vals[i - 13:i + 1]) / 14.0
         avg_g = sum(gains[i - rsi_len + 1:i + 1]) / rsi_len
         avg_l = sum(losses[i - rsi_len + 1:i + 1]) / rsi_len
@@ -117,15 +128,42 @@ def compute_indicators(candles, ema_len=100, lookback=20, rsi_len=14):
         highest_prev[i] = max(highs[i - lookback:i])
 
     return {
-        "o": opens, "h": highs, "l": lows, "c": closes,
+        "o": opens, "h": highs, "l": lows, "c": closes, "v": vols,
         "t": [c["t"] for c in candles],
         "ema": ema, "ema20": ema20, "atr": atr, "rsi": rsi,
-        "bb_low": bb_low, "lowest_prev": lowest_prev, "highest_prev": highest_prev
+        "bb_low": bb_low, "lowest_prev": lowest_prev, "highest_prev": highest_prev,
+        "vol_sma20": vol_sma20, "vol_delta": vol_delta
     }
+
+def calc_window_poc(ind, end_idx, lookback, bins=12):
+    start_idx = max(0, end_idx - lookback)
+    win_l = ind["l"][start_idx:end_idx]
+    win_h = ind["h"][start_idx:end_idx]
+    if not win_l:
+        return ind["c"][end_idx]
+    p_min = min(win_l)
+    p_max = max(win_h)
+    span = p_max - p_min
+    if span <= 0:
+        return ind["c"][end_idx]
+    step = span / float(bins)
+    hist = [0.0] * bins
+    for k in range(start_idx, end_idx):
+        typical = (ind["h"][k] + ind["l"][k] + ind["c"][k]) / 3.0
+        b = int((typical - p_min) / step)
+        if b >= bins:
+            b = bins - 1
+        elif b < 0:
+            b = 0
+        hist[b] += ind["v"][k]
+    best_bin = max(range(bins), key=lambda x: hist[x])
+    return p_min + (best_bin + 0.5) * step
 
 def simulate_strategy(ind, setup, start_idx, end_idx, fee_rt_pct=0.15, param_scale=1.0):
     tipo = setup.get("tipo_senal", "SWEEP_RECLAIM")
-    rsi_u = float(setup.get("rsi_umbral", 40))
+    lookback = max(5, int(setup.get("lookback", 20)))
+    rsi_u = float(setup.get("rsi_umbral", 45))
+    smc_u = float(setup.get("smc_umbral", 0.35))
     sl_mult = float(setup.get("sl_atr", 1.5)) * param_scale
     tp_mult = float(setup.get("tp_atr", 2.8)) * param_scale
     t_stop = max(6, int(int(setup.get("time_stop_velas", 24)) * param_scale))
@@ -135,7 +173,9 @@ def simulate_strategy(ind, setup, start_idx, end_idx, fee_rt_pct=0.15, param_sca
     while i < end_idx - 1:
         c_i = ind["c"][i]
         o_i = ind["o"][i]
+        h_i = ind["h"][i]
         l_i = ind["l"][i]
+        v_i = ind["v"][i]
         ema_i = ind["ema"][i]
         atr_i = ind["atr"][i]
         rsi_i = ind["rsi"][i]
@@ -145,15 +185,68 @@ def simulate_strategy(ind, setup, start_idx, end_idx, fee_rt_pct=0.15, param_sca
             continue
 
         signal = False
-        if tipo == "SWEEP_RECLAIM":
+
+        if tipo == "FVG_RETEST":
+            if c_i > ema_i and c_i > o_i and rsi_i <= rsi_u:
+                min_gap = max(0.15, smc_u) * atr_i
+                search_start = max(3, i - min(lookback, 15))
+                for k in range(i - 1, search_start - 1, -1):
+                    fvg_bot = ind["h"][k - 2]
+                    fvg_top = ind["l"][k]
+                    if (fvg_top - fvg_bot) >= min_gap:
+                        if l_i <= fvg_top and c_i > fvg_bot:
+                            signal = True
+                        break
+
+        elif tipo == "OB_MITIGATION":
+            if c_i > ema_i and c_i > o_i and rsi_i <= rsi_u:
+                min_imp = max(0.8, smc_u) * atr_i
+                search_start = max(2, i - lookback)
+                for k in range(i - 2, search_start - 1, -1):
+                    if ind["c"][k] < ind["o"][k]:
+                        imp_body = ind["c"][k + 1] - ind["o"][k + 1]
+                        if imp_body >= min_imp and ind["c"][k + 1] > ind["h"][k]:
+                            ob_high = ind["h"][k]
+                            ob_low = ind["l"][k]
+                            if l_i <= ob_high and c_i > ob_low:
+                                signal = True
+                            break
+
+        elif tipo == "VOL_DELTA_ABS":
+            rng = h_i - l_i
+            vsma = ind["vol_sma20"][i]
+            if rng > 0 and vsma > 0 and v_i > 0:
+                lower_wick = min(o_i, c_i) - l_i
+                wick_ratio = lower_wick / rng
+                delta_ratio = ind["vol_delta"][i] / v_i
+                min_delta = min(0.60, max(0.10, smc_u))
+                signal = (
+                    (c_i > ema_i)
+                    and (v_i > vsma * 1.25)
+                    and (delta_ratio >= min_delta)
+                    and (wick_ratio >= 0.40)
+                    and (rsi_i <= rsi_u)
+                )
+
+        elif tipo == "POC_RECLAIM":
+            if c_i > ema_i and c_i > o_i and rsi_i <= rsi_u:
+                poc_val = calc_window_poc(ind, i, lookback, bins=12)
+                if l_i < poc_val and c_i > poc_val:
+                    signal = True
+
+        elif tipo == "SWEEP_RECLAIM":
             signal = (l_i < ind["lowest_prev"][i]) and (c_i > ind["lowest_prev"][i]) and (c_i > ema_i) and (rsi_i < rsi_u)
+
         elif tipo == "EMA_PULLBACK":
             signal = (c_i > ema_i) and (l_i <= ema_i or l_i <= ind["ema20"][i]) and (c_i > o_i) and (rsi_i >= rsi_u)
+
         elif tipo == "BB_RECLAIM":
             signal = (ind["l"][i - 1] < ind["bb_low"][i - 1]) and (c_i > ind["bb_low"][i]) and (c_i > ema_i) and (rsi_i < rsi_u)
+
         elif tipo == "SQUEEZE_BREAK":
             atr_prev = sum(ind["atr"][i - 30:i]) / 30.0
             signal = (atr_i < atr_prev * 0.90) and (c_i > ind["highest_prev"][i]) and (rsi_i >= rsi_u)
+
         else:
             signal = (c_i > ind["highest_prev"][i]) and (c_i > ema_i)
 
@@ -293,10 +386,22 @@ def evaluate_btc_regime(trades, btc_1d_candles):
             bear_pnl += t["net_pct"]
     return {"ALCISTA": round(bull_pnl, 2), "BAJISTA": round(bear_pnl, 2)}
 
+def build_pine_condition(tipo):
+    if tipo == "FVG_RETEST":
+        return "fvgGap = low[1] - high[3]\nlongCond = barstate.isconfirmed and close > emaVal and close > open and fvgGap >= smcUmb * atrVal and low <= low[1] and close > high[3] and rsiVal <= rsiUmb"
+    if tipo == "OB_MITIGATION":
+        return "obBear = close[2] < open[2] and (close[1] - open[1]) >= smcUmb * atrVal and close[1] > high[2]\nlongCond = barstate.isconfirmed and close > emaVal and close > open and obBear and low <= high[2] and close > low[2] and rsiVal <= rsiUmb"
+    if tipo == "VOL_DELTA_ABS":
+        return "rng = high - low\ndeltaRatio = rng > 0 ? ((2.0 * close - high - low) / rng) : 0.0\nwickRatio = rng > 0 ? ((math.min(open, close) - low) / rng) : 0.0\nlongCond = barstate.isconfirmed and close > emaVal and volume > ta.sma(volume, 20) * 1.25 and deltaRatio >= smcUmb and wickRatio >= 0.40 and rsiVal <= rsiUmb"
+    if tipo == "POC_RECLAIM":
+        return "pocApprox = ta.vwma(hlc3, lookback)\nlongCond = barstate.isconfirmed and close > emaVal and close > open and low < pocApprox and close > pocApprox and rsiVal <= rsiUmb"
+    return "lowPrev = ta.lowest(low, lookback)[1]\nlongCond = barstate.isconfirmed and close > emaVal and low < lowPrev and close > lowPrev and rsiVal < rsiUmb"
+
 def generate_sop_artifacts(hyp, audit_res, now_vet):
     bot_dir = f"candidatas_aprobadas/BOT_{hyp['id']}_{hyp['nombre']}"
     setup = hyp.get("setup_tecnico", {})
     flota_str = ", ".join(audit_res["flota_is"])
+    pine_cond_block = build_pine_condition(setup.get("tipo_senal", "SWEEP_RECLAIM"))
 
     pine_code = (
         "//@version=6\n"
@@ -304,14 +409,14 @@ def generate_sop_artifacts(hyp, audit_res, now_vet):
         f"emaLen = input.int({setup.get('ema_trend', 100)}, 'EMA Trend')\n"
         f"lookback = input.int({setup.get('lookback', 20)}, 'Lookback')\n"
         f"rsiLen = input.int({setup.get('rsi_len', 14)}, 'RSI Len')\n"
-        f"rsiUmb = input.float({setup.get('rsi_umbral', 40)}, 'RSI Umbral')\n"
+        f"rsiUmb = input.float({setup.get('rsi_umbral', 45)}, 'RSI Umbral')\n"
+        f"smcUmb = input.float({setup.get('smc_umbral', 0.35)}, 'SMC Umbral')\n"
         f"slAtr = input.float({setup.get('sl_atr', 1.5)}, 'SL ATR')\n"
         f"tpAtr = input.float({setup.get('tp_atr', 2.8)}, 'TP ATR')\n"
         "emaVal = ta.ema(close, emaLen)\n"
         "atrVal = ta.atr(14)\n"
         "rsiVal = ta.rsi(close, rsiLen)\n"
-        "lowPrev = ta.lowest(low, lookback)[1]\n"
-        "longCond = barstate.isconfirmed and close > emaVal and low < lowPrev and close > lowPrev and rsiVal < rsiUmb\n"
+        f"{pine_cond_block}\n"
         "if (longCond and strategy.position_size == 0)\n"
         "    strategy.entry('LONG', strategy.long)\n"
         "    strategy.exit('EXIT', 'LONG', stop=close - slAtr * atrVal, limit=close + tpAtr * atrVal)\n"
@@ -433,7 +538,7 @@ def send_telegram(token, chat_id, text):
         print(f"[ERROR] Telegram JUEZ fallo: {e}")
 
 def main():
-    print("[INFO] Iniciando JUEZ - Tribunal Auditoria V3.0 Blindada...")
+    print("[INFO] Iniciando JUEZ V3.1 SMC - Tribunal Auditoria Blindada...")
     now_vet = datetime.now(VET_TZ)
     params = load_json("config/parametros_lab.json")
     pending = load_json("data/hipotesis_pendientes.json")
@@ -447,27 +552,22 @@ def main():
     print("[INFO] Descargando termometro macro BTC_USDT 1D...")
     btc_1d = fetch_gate_candles_history("BTC_USDT", "1d", max_batches=3)
 
-    data_by_tf = {}
+    raw_candles_by_tf = {}
     for hyp in pending.get("hipotesis", list()):
         tf = hyp.get("temporalidad", "1h")
-        if tf not in data_by_tf:
+        if tf not in raw_candles_by_tf:
             batches = 12 if tf in ("1h", "4h") else 8
             print(f"[INFO] Descargando historico Gate.io Futures USDT-M ({tf}) para 21 activos...")
-            tf_cache = {}
+            tf_raw = {}
             for sym in contracts:
                 candles = fetch_gate_candles_history(sym, tf, max_batches=batches)
                 if candles and len(candles) >= 400:
-                    setup = hyp.get("setup_tecnico", {})
-                    tf_cache[sym] = compute_indicators(
-                        candles,
-                        ema_len=int(setup.get("ema_trend", 100)),
-                        lookback=int(setup.get("lookback", 20)),
-                        rsi_len=int(setup.get("rsi_len", 14))
-                    )
-            data_by_tf[tf] = tf_cache
+                    tf_raw[sym] = candles
+            raw_candles_by_tf[tf] = tf_raw
 
+    ind_cache = {}
     report_lines = [
-        f"LAB-ID | DICTAMEN DEL JUEZ V3.0 (SEMANA {pending.get('semana')}/12)",
+        f"LAB-ID | DICTAMEN DEL JUEZ V3.1 SMC (SEMANA {pending.get('semana')}/12)",
         f"Fecha: {now_vet.strftime('%Y-%m-%d %H:%M VET')}",
         "Auditoria: 21 Activos | IS-Only 60/40 | Estres 0.15% | MC 10k",
         "----------------------------------------"
@@ -475,7 +575,19 @@ def main():
 
     for hyp in pending.get("hipotesis", list()):
         tf = hyp.get("temporalidad", "1h")
-        res = audit_single_hypothesis(hyp, data_by_tf.get(tf, {}), btc_1d)
+        setup = hyp.get("setup_tecnico", {})
+        ema_len = int(setup.get("ema_trend", 100))
+        lookback = int(setup.get("lookback", 20))
+        rsi_len = int(setup.get("rsi_len", 14))
+        cache_key = (tf, ema_len, lookback, rsi_len)
+
+        if cache_key not in ind_cache:
+            ind_cache[cache_key] = {
+                sym: compute_indicators(c_list, ema_len=ema_len, lookback=lookback, rsi_len=rsi_len)
+                for sym, c_list in raw_candles_by_tf.get(tf, {}).items()
+            }
+
+        res = audit_single_hypothesis(hyp, ind_cache[cache_key], btc_1d)
         ver = res["veredicto"]
         oos_s = res["oos_stress"]
 
