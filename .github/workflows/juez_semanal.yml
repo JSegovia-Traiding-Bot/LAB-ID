@@ -28,6 +28,7 @@ jobs:
 
       - name: Guardar veredictos, registro maestro y candidatas SOP
         run: |
+          mkdir -p candidatas_aprobadas
           git config user.name "LAB-ID-JUEZ"
           git config user.email "actions@github.com"
           git add data/ candidatas_aprobadas/
