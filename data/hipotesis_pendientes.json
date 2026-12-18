@@ -3,7 +3,7 @@
   "semana": 1,
   "enfoque": "LONG_15M_1H",
   "modo_generacion": "HIBRIDO SMC (models/gemini-3.5-flash-lite)",
-  "estado": "PENDIENTE_JUEZ",
+  "estado": "AUDITADO_JUEZ",
   "hipotesis": [
     {
       "id": "H-W01-04",
@@ -68,5 +68,6 @@
       },
       "justificacion_cuantitativa": "HYPE posee tendencia alcista de 7 dias positiva y alta actividad de volumen institucional para absorcion de stops."
     }
-  ]
+  ],
+  "fecha_auditoria_vet": "2026-12-18 10:19 VET"
 }

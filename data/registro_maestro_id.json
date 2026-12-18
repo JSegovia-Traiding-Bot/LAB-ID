@@ -61,6 +61,69 @@
         "Fallo OOS ciego (<30% PnL total o negativo)",
         "Monte Carlo P5 negativo (-1.17%)"
       ]
+    },
+    {
+      "id": "H-W01-04",
+      "nombre": "NEAR OB Mitigation Long",
+      "fecha_vet": "2026-12-18 10:19 VET",
+      "veredicto": "C",
+      "flota_is": [
+        "RENDER_USDT",
+        "ATOM_USDT"
+      ],
+      "oos_pf_stress": 0.731,
+      "oos_trades": 27,
+      "oos_pnl_pct": -8.89,
+      "mc_p5": -21.09,
+      "mc_dd_p95": 23.97,
+      "motivos": [
+        "Muestra OOS insuficiente (27<150)",
+        "PF OOS estres 0.15% bajo (0.731<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.677)",
+        "Monte Carlo P5 negativo (-21.09%)"
+      ]
+    },
+    {
+      "id": "H-W01-05",
+      "nombre": "APT FVG Retest Long",
+      "fecha_vet": "2026-12-18 10:19 VET",
+      "veredicto": "C",
+      "flota_is": [],
+      "oos_pf_stress": 0.0,
+      "oos_trades": 0,
+      "oos_pnl_pct": 0.0,
+      "mc_p5": -99.0,
+      "mc_dd_p95": 99.0,
+      "motivos": [
+        "Sin activos ganadores en IS (PF>=1.25)",
+        "Muestra OOS insuficiente (0<150)",
+        "PF OOS estres 0.15% bajo (0.0<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.0)",
+        "Monte Carlo P5 negativo (-99.0%)"
+      ]
+    },
+    {
+      "id": "H-W01-06",
+      "nombre": "HYPE Sweep Reclaim Long",
+      "fecha_vet": "2026-12-18 10:19 VET",
+      "veredicto": "C",
+      "flota_is": [
+        "LTC_USDT"
+      ],
+      "oos_pf_stress": 0.369,
+      "oos_trades": 14,
+      "oos_pnl_pct": -6.84,
+      "mc_p5": -9.09,
+      "mc_dd_p95": 9.16,
+      "motivos": [
+        "Muestra OOS insuficiente (14<150)",
+        "PF OOS estres 0.15% bajo (0.369<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.211)",
+        "Monte Carlo P5 negativo (-9.09%)"
+      ]
     }
   ],
   "aprobadas": []
