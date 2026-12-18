@@ -1,59 +1,69 @@
 {
-  "timestamp_vet": "2026-12-17 21:39 VET",
+  "timestamp_vet": "2026-12-17 22:34 VET",
   "semana": 1,
   "enfoque": "LONG_15M_1H",
-  "modo_generacion": "HIBRIDO (models/gemini-3.5-flash-lite)",
+  "modo_generacion": "HIBRIDO (models/gemini-flash-latest)",
   "estado": "PENDIENTE_JUEZ",
   "hipotesis": [
     {
       "id": "H-W01-01",
-      "nombre": "Sweep_Reversal_LTC",
-      "familia": "Liquidity_Sweep",
-      "activo_principal": "LTC_USDT",
+      "nombre": "DOT_NEAR_Liquidity_Sweep_Reclaim",
+      "familia": "LIQUIDITY_SWEEP_REVERSAL",
       "temporalidad": "15m",
       "direccion": "LONG",
-      "regla_entrada": "Low < Lowest(Low, 20)[1] AND Close > Open AND RSI(Close, 14) < 35",
-      "regla_salida": "TP = Close + (1.5 * ATR(14)), SL = Close - (1.0 * ATR(14))",
-      "parametros": {
-        "lookback_low": 20,
-        "rsi_period": 14,
-        "atr_mult_tp": 1.5,
-        "atr_mult_sl": 1.0
+      "regla_entrada": "Low[t] < LowestLow(lookback=20, t-1) y Close[t] > LowestLow(lookback=20, t-1) y Close[t] > EMA(trend=200, t) y RSI(14) < 38",
+      "regla_salida": "SL = Entrada - 1.5 * ATR(14), TP = Entrada + 3.0 * ATR(14), TimeStop = 24 velas",
+      "setup_tecnico": {
+        "tipo_senal": "SWEEP_RECLAIM",
+        "ema_trend": 200,
+        "lookback": 20,
+        "rsi_len": 14,
+        "rsi_umbral": 38.0,
+        "sl_atr": 1.5,
+        "tp_atr": 3.0,
+        "time_stop_velas": 24
       },
-      "justificacion_cuantitativa": "Fuerte ret_7d de 14.1% con ATR moderado de 1.446% permite capturar reversiones alcistas tras barrido de minimos locales en 15m."
+      "justificacion_cuantitativa": "Barrido de liquidez bajo minimos locales con funding negativo provoca rebote reactivo por absorcion institucional."
     },
     {
       "id": "H-W01-02",
-      "nombre": "OI_Expansion_DOT",
-      "familia": "Momentum_OI",
-      "activo_principal": "DOT_USDT",
+      "nombre": "HYPE_LTC_EMA_Pullback_Momentum",
+      "familia": "EMA_PULLBACK_MOMENTUM",
       "temporalidad": "1h",
       "direccion": "LONG",
-      "regla_entrada": "Open_Interest > EMA(Open_Interest, 24) AND Close > VWAP AND Funding_Rate <= 0.005",
-      "regla_salida": "TP = Close + (2.0 * ATR(14)), SL = Close - (1.0 * ATR(14))",
-      "parametros": {
-        "oi_ma_period": 24,
-        "atr_mult_tp": 2.0,
-        "atr_mult_sl": 1.0
+      "regla_entrada": "Close[t] > EMA(trend=100, t) y Low[t] <= EMA(trend=100, t) y Close[t] > Open[t] y RSI(14) >= 50",
+      "regla_salida": "SL = Entrada - 1.8 * ATR(14), TP = Entrada + 3.6 * ATR(14), TimeStop = 36 velas",
+      "setup_tecnico": {
+        "tipo_senal": "EMA_PULLBACK",
+        "ema_trend": 100,
+        "lookback": 20,
+        "rsi_len": 14,
+        "rsi_umbral": 50.0,
+        "sl_atr": 1.8,
+        "tp_atr": 3.6,
+        "time_stop_velas": 36
       },
-      "justificacion_cuantitativa": "Tendencia semanal alcista (9.77%) combinada con expansion de Open Interest y funding bajo valida continuidad de impulso en 1h."
+      "justificacion_cuantitativa": "Testeo del soporte tendencial en activos con sesgo alcista de 7 dias confirma continuacion de impulso tras correccion."
     },
     {
       "id": "H-W01-03",
-      "nombre": "Negative_Funding_SUI",
-      "familia": "Mean_Reversion",
-      "activo_principal": "SUI_USDT",
+      "nombre": "ETH_APT_Bollinger_Reclaim_Squeeze",
+      "familia": "BOLLINGER_RECLAIM",
       "temporalidad": "15m",
       "direccion": "LONG",
-      "regla_entrada": "Funding_Rate < 0.001 AND Close < Bollinger_Lower(20, 2) AND Volume > SMA(Volume, 20)",
-      "regla_salida": "TP = Bollinger_Middle(20, 2), SL = Close - (1.2 * ATR(14))",
-      "parametros": {
-        "bb_period": 20,
-        "bb_std": 2,
-        "vol_ma": 20,
-        "atr_mult_sl": 1.2
+      "regla_entrada": "Low[t-1] < LowerBand(lookback=20, mult=2) y Close[t] > LowerBand(lookback=20, mult=2) y Close[t] > EMA(trend=100, t) y RSI(14) < 40",
+      "regla_salida": "SL = Entrada - 1.4 * ATR(14), TP = Entrada + 2.8 * ATR(14), TimeStop = 28 velas",
+      "setup_tecnico": {
+        "tipo_senal": "BB_RECLAIM",
+        "ema_trend": 100,
+        "lookback": 20,
+        "rsi_len": 14,
+        "rsi_umbral": 40.0,
+        "sl_atr": 1.4,
+        "tp_atr": 2.8,
+        "time_stop_velas": 28
       },
-      "justificacion_cuantitativa": "Alta profundidad de volumen en SUI con funding neutral/bajo permite explotar sobreventa extrema en banda inferior de Bollinger."
+      "justificacion_cuantitativa": "Reincorporacion sobre la banda de Bollinger inferior dentro del regimen tendencial alcista aprovecha la reversion a la media."
     }
   ]
 }
