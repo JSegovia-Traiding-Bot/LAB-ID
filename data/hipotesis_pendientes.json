@@ -1,81 +1,59 @@
 {
-  "timestamp_vet": "2026-12-17 21:29 VET",
+  "timestamp_vet": "2026-12-17 21:39 VET",
   "semana": 1,
   "enfoque": "LONG_15M_1H",
-  "modo_generacion": "RESPALDO PYTHON PURO (Gate.io API)",
+  "modo_generacion": "HIBRIDO (models/gemini-3.5-flash-lite)",
   "estado": "PENDIENTE_JUEZ",
   "hipotesis": [
     {
       "id": "H-W01-01",
-      "nombre": "SWEEP_EMA200_RECLAIM",
-      "familia": "LIQUIDITY_SWEEP_REVERSAL",
-      "activo_principal": [
-        "ZEC_USDT",
-        "DOT_USDT",
-        "LTC_USDT"
-      ],
-      "temporalidad": [
-        "15m",
-        "1h"
-      ],
+      "nombre": "Sweep_Reversal_LTC",
+      "familia": "Liquidity_Sweep",
+      "activo_principal": "LTC_USDT",
+      "temporalidad": "15m",
       "direccion": "LONG",
-      "regla_entrada": "Close > EMA(200) y Low < Min(Low, 20) previo y Close > Open con Volumen > 1.5 * SMA(Vol, 20)",
-      "regla_salida": "SL = Low vela senal - 0.5 * ATR(14); TP = Entry + 2.2 * Riesgo",
+      "regla_entrada": "Low < Lowest(Low, 20)[1] AND Close > Open AND RSI(Close, 14) < 35",
+      "regla_salida": "TP = Close + (1.5 * ATR(14)), SL = Close - (1.0 * ATR(14))",
       "parametros": {
-        "ema_len": 200,
-        "lookback": 20,
-        "vol_mult": 1.5,
-        "rr": 2.2
+        "lookback_low": 20,
+        "rsi_period": 14,
+        "atr_mult_tp": 1.5,
+        "atr_mult_sl": 1.0
       },
-      "justificacion_cuantitativa": "Captura barridos de liquidez en tendencia alcista verificada en Gate.io."
+      "justificacion_cuantitativa": "Fuerte ret_7d de 14.1% con ATR moderado de 1.446% permite capturar reversiones alcistas tras barrido de minimos locales en 15m."
     },
     {
       "id": "H-W01-02",
-      "nombre": "ATR_COMPRESSION_BREAK",
-      "familia": "VOLATILITY_COMPRESSION_SQUEEZE",
-      "activo_principal": [
-        "ZEC_USDT",
-        "DOT_USDT",
-        "LTC_USDT"
-      ],
-      "temporalidad": [
-        "15m",
-        "1h"
-      ],
+      "nombre": "OI_Expansion_DOT",
+      "familia": "Momentum_OI",
+      "activo_principal": "DOT_USDT",
+      "temporalidad": "1h",
       "direccion": "LONG",
-      "regla_entrada": "ATR(14)/Close < Percentil20(ATR/Close, 100) y Close > Max(High, 15) con RSI(14) entre 52 y 68",
-      "regla_salida": "SL = Entry - 1.5 * ATR(14); TP = Entry + 3.0 * ATR(14)",
+      "regla_entrada": "Open_Interest > EMA(Open_Interest, 24) AND Close > VWAP AND Funding_Rate <= 0.005",
+      "regla_salida": "TP = Close + (2.0 * ATR(14)), SL = Close - (1.0 * ATR(14))",
       "parametros": {
-        "atr_len": 14,
-        "break_len": 15,
-        "sl_atr": 1.5,
-        "tp_atr": 3.0
+        "oi_ma_period": 24,
+        "atr_mult_tp": 2.0,
+        "atr_mult_sl": 1.0
       },
-      "justificacion_cuantitativa": "Expansiones tras compresion de rango reducen falsos quiebres en futuros."
+      "justificacion_cuantitativa": "Tendencia semanal alcista (9.77%) combinada con expansion de Open Interest y funding bajo valida continuidad de impulso en 1h."
     },
     {
       "id": "H-W01-03",
-      "nombre": "VWAP_PULLBACK_OI_UP",
-      "familia": "VWAP_DEVIATION_RECLAIM",
-      "activo_principal": [
-        "ZEC_USDT",
-        "DOT_USDT",
-        "LTC_USDT"
-      ],
-      "temporalidad": [
-        "15m",
-        "1h"
-      ],
+      "nombre": "Negative_Funding_SUI",
+      "familia": "Mean_Reversion",
+      "activo_principal": "SUI_USDT",
+      "temporalidad": "15m",
       "direccion": "LONG",
-      "regla_entrada": "Close > EMA(50) y Low <= EMA(21) y Close > EMA(21) y RSI(14) > 50",
-      "regla_salida": "SL = Entry - 1.8 * ATR(14); TP = Entry + 2.7 * ATR(14)",
+      "regla_entrada": "Funding_Rate < 0.001 AND Close < Bollinger_Lower(20, 2) AND Volume > SMA(Volume, 20)",
+      "regla_salida": "TP = Bollinger_Middle(20, 2), SL = Close - (1.2 * ATR(14))",
       "parametros": {
-        "ema_fast": 21,
-        "ema_slow": 50,
-        "sl_atr": 1.8,
-        "tp_atr": 2.7
+        "bb_period": 20,
+        "bb_std": 2,
+        "vol_ma": 20,
+        "atr_mult_sl": 1.2
       },
-      "justificacion_cuantitativa": "Continuacion de impulso tras retroceso controlado a media dinamica."
+      "justificacion_cuantitativa": "Alta profundidad de volumen en SUI con funding neutral/bajo permite explotar sobreventa extrema en banda inferior de Bollinger."
     }
   ]
 }
