@@ -1,0 +1,68 @@
+{
+  "version_protocolo": "V8.9",
+  "exchange": "Gate.io Futures USDT-M",
+  "zona_horaria": "America/Caracas",
+  "fecha_inicio_fase5": "2026-12-15",
+  "horizonte_semanas": 12,
+  "meta_hipotesis_semanal": 3,
+  "activos_usdt_m": [
+    "BTC_USDT",
+    "ETH_USDT",
+    "SOL_USDT",
+    "RENDER_USDT",
+    "DOT_USDT",
+    "HYPE_USDT",
+    "PAXG_USDT",
+    "XRP_USDT",
+    "ADA_USDT",
+    "LINK_USDT",
+    "ZEC_USDT",
+    "SUI_USDT",
+    "AVAX_USDT",
+    "DOGE_USDT",
+    "BNB_USDT",
+    "NEAR_USDT",
+    "LTC_USDT",
+    "ATOM_USDT",
+    "APT_USDT",
+    "UNI_USDT",
+    "OP_USDT"
+  ],
+  "calendario_investigacion": {
+    "semanas_1_4": {
+      "enfoque": "LONG_15M_1H",
+      "descripcion": "Estrategias LONG en 15m y 1H: captura de impulsos alcistas y reversiones tras barrido de liquidez inferior",
+      "temporalidades": ["15m", "1h"],
+      "direccion": "LONG"
+    },
+    "semanas_5_8": {
+      "enfoque": "SQUEEZE_VOLATILIDAD",
+      "descripcion": "Compresion de volatilidad y rupturas (Squeeze) en 15m, 1H y 4H con baja correlacion frente a Donchian 4H",
+      "temporalidades": ["15m", "1h", "4h"],
+      "direccion": "BOTH"
+    },
+    "semanas_9_12": {
+      "enfoque": "ANOMALIAS_FUTUROS",
+      "descripcion": "Anomalias de Futuros Perpetuos: Funding Rate extremo, Open Interest y divergencias de volumen en Gate.io",
+      "temporalidades": ["15m", "1h", "4h"],
+      "direccion": "BOTH"
+    }
+  },
+  "familias_estructurales": [
+    "BREAKOUT_VOLUMEN_SESION",
+    "LIQUIDITY_SWEEP_REVERSAL",
+    "VOLATILITY_COMPRESSION_SQUEEZE",
+    "EMA_PULLBACK_MOMENTUM",
+    "FUNDING_RATE_MEAN_REVERSION",
+    "OPEN_INTEREST_DIVERGENCE",
+    "RSI_STRUCTURE_SHIFT",
+    "VWAP_DEVIATION_RECLAIM"
+  ],
+  "umbrales_juez_v2": {
+    "stress_fee_slippage_pct": 0.15,
+    "min_pf_stress": 1.25,
+    "min_pf_plato_20pct": 1.18,
+    "haircut_factor": 0.50,
+    "min_trades_oos": 30
+  }
+}
