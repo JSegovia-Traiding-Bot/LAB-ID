@@ -1,0 +1,67 @@
+{
+  "evaluadas": [
+    {
+      "id": "H-W01-01",
+      "nombre": "DOT_NEAR_Liquidity_Sweep_Reclaim",
+      "fecha_vet": "2026-12-17 23:21 VET",
+      "veredicto": "C",
+      "flota_is": [
+        "DOT_USDT"
+      ],
+      "oos_pf_stress": 0.491,
+      "oos_trades": 6,
+      "oos_pnl_pct": -1.98,
+      "mc_p5": -99.0,
+      "mc_dd_p95": 99.0,
+      "motivos": [
+        "Muestra OOS insuficiente (6<150)",
+        "PF OOS estres 0.15% bajo (0.491<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.234)",
+        "Monte Carlo P5 negativo (-99.0%)"
+      ]
+    },
+    {
+      "id": "H-W01-02",
+      "nombre": "HYPE_LTC_EMA_Pullback_Momentum",
+      "fecha_vet": "2026-12-17 23:21 VET",
+      "veredicto": "C",
+      "flota_is": [],
+      "oos_pf_stress": 0.0,
+      "oos_trades": 0,
+      "oos_pnl_pct": 0.0,
+      "mc_p5": -99.0,
+      "mc_dd_p95": 99.0,
+      "motivos": [
+        "Sin activos ganadores en IS (PF>=1.25)",
+        "Muestra OOS insuficiente (0<150)",
+        "PF OOS estres 0.15% bajo (0.0<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.0)",
+        "Monte Carlo P5 negativo (-99.0%)"
+      ]
+    },
+    {
+      "id": "H-W01-03",
+      "nombre": "ETH_APT_Bollinger_Reclaim_Squeeze",
+      "fecha_vet": "2026-12-17 23:21 VET",
+      "veredicto": "B",
+      "flota_is": [
+        "DOT_USDT",
+        "DOGE_USDT"
+      ],
+      "oos_pf_stress": 1.146,
+      "oos_trades": 38,
+      "oos_pnl_pct": 2.73,
+      "mc_p5": -1.17,
+      "mc_dd_p95": 8.04,
+      "motivos": [
+        "Muestra OOS insuficiente (38<150)",
+        "PF OOS estres 0.15% bajo (1.146<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Monte Carlo P5 negativo (-1.17%)"
+      ]
+    }
+  ],
+  "aprobadas": []
+}
