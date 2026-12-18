@@ -231,8 +231,8 @@ def send_telegram(token, chat_id, text):
 def main():
     print("[INFO] Iniciando HUNTER...")
     params = load_json("config/parametros_lab.json")
-    registry = load_json("data/registro_maestro_id.json", default={"evaluadas":, "aprobadas":})
-    history_ids = [item.get("id", "") for item in registry.get("evaluadas",)]
+    registry = load_json("data/registro_maestro_id.json", default={"evaluadas": list(), "aprobadas": list()})
+    history_ids = [item.get("id", "") for item in registry.get("evaluadas", list())]
 
     now_vet, week_num, phase = get_current_week_info(params)
     print(f"[INFO] Semana {week_num}/12 | Enfoque: {phase['enfoque']}")
