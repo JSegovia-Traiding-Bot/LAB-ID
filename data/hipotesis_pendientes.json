@@ -1,70 +1,72 @@
 {
-  "timestamp_vet": "2026-12-17 22:34 VET",
+  "timestamp_vet": "2026-12-18 10:11 VET",
   "semana": 1,
   "enfoque": "LONG_15M_1H",
-  "modo_generacion": "HIBRIDO (models/gemini-flash-latest)",
-  "estado": "AUDITADO_JUEZ",
+  "modo_generacion": "HIBRIDO SMC (models/gemini-3.5-flash-lite)",
+  "estado": "PENDIENTE_JUEZ",
   "hipotesis": [
     {
-      "id": "H-W01-01",
-      "nombre": "DOT_NEAR_Liquidity_Sweep_Reclaim",
+      "id": "H-W01-04",
+      "nombre": "NEAR OB Mitigation Long",
+      "familia": "INSTITUTIONAL_ORDER_BLOCK",
+      "temporalidad": "1h",
+      "direccion": "LONG",
+      "regla_entrada": "Precio retrocede y testea el Order Block alcista previo con volumen decreciente en la caida y delta institucional positivo.",
+      "regla_salida": "TP a 3.0 ATR, SL bajo el minimo del OB institucional a 1.5 ATR, TimeStop a 36 velas de 1h.",
+      "setup_tecnico": {
+        "tipo_senal": "OB_MITIGATION",
+        "ema_trend": 200,
+        "lookback": 50,
+        "rsi_len": 14,
+        "rsi_umbral": 45.0,
+        "smc_umbral": 1.2,
+        "sl_atr": 1.5,
+        "tp_atr": 3.0,
+        "time_stop_velas": 36
+      },
+      "justificacion_cuantitativa": "NEAR muestra caida de retornos de 7 dias y delta contractivo, propiciando mitigacion en soporte institucional."
+    },
+    {
+      "id": "H-W01-05",
+      "nombre": "APT FVG Retest Long",
+      "familia": "FVG_IMBALANCE",
+      "temporalidad": "15m",
+      "direccion": "LONG",
+      "regla_entrada": "Precio penetra Fair Value Gap alcista en 15m con POC cercano y vol_delta_24h_pct negativo pero recuperandose.",
+      "regla_salida": "TP a 2.8 ATR, SL a 1.3 ATR bajo el desequilibrio, TimeStop a 24 velas de 15m.",
+      "setup_tecnico": {
+        "tipo_senal": "FVG_RETEST",
+        "ema_trend": 100,
+        "lookback": 20,
+        "rsi_len": 14,
+        "rsi_umbral": 48.0,
+        "smc_umbral": 0.35,
+        "sl_atr": 1.3,
+        "tp_atr": 2.8,
+        "time_stop_velas": 24
+      },
+      "justificacion_cuantitativa": "APT mantiene OI elevado y POC favorable, permitiendo capturar ineficiencias de precio en temporalidad baja."
+    },
+    {
+      "id": "H-W01-06",
+      "nombre": "HYPE Sweep Reclaim Long",
       "familia": "LIQUIDITY_SWEEP_REVERSAL",
       "temporalidad": "15m",
       "direccion": "LONG",
-      "regla_entrada": "Low[t] < LowestLow(lookback=20, t-1) y Close[t] > LowestLow(lookback=20, t-1) y Close[t] > EMA(trend=200, t) y RSI(14) < 38",
-      "regla_salida": "SL = Entrada - 1.5 * ATR(14), TP = Entrada + 3.0 * ATR(14), TimeStop = 24 velas",
+      "regla_entrada": "Barrido rapido del minimo de las ultimas 20 velas seguido de cierre alcista inmediato con volumen superior al promedio.",
+      "regla_salida": "TP a 3.2 ATR, SL a 1.4 ATR bajo la mecha del barrido, TimeStop a 30 velas de 15m.",
       "setup_tecnico": {
         "tipo_senal": "SWEEP_RECLAIM",
-        "ema_trend": 200,
-        "lookback": 20,
-        "rsi_len": 14,
-        "rsi_umbral": 38.0,
-        "sl_atr": 1.5,
-        "tp_atr": 3.0,
-        "time_stop_velas": 24
-      },
-      "justificacion_cuantitativa": "Barrido de liquidez bajo minimos locales con funding negativo provoca rebote reactivo por absorcion institucional."
-    },
-    {
-      "id": "H-W01-02",
-      "nombre": "HYPE_LTC_EMA_Pullback_Momentum",
-      "familia": "EMA_PULLBACK_MOMENTUM",
-      "temporalidad": "1h",
-      "direccion": "LONG",
-      "regla_entrada": "Close[t] > EMA(trend=100, t) y Low[t] <= EMA(trend=100, t) y Close[t] > Open[t] y RSI(14) >= 50",
-      "regla_salida": "SL = Entrada - 1.8 * ATR(14), TP = Entrada + 3.6 * ATR(14), TimeStop = 36 velas",
-      "setup_tecnico": {
-        "tipo_senal": "EMA_PULLBACK",
         "ema_trend": 100,
         "lookback": 20,
         "rsi_len": 14,
-        "rsi_umbral": 50.0,
-        "sl_atr": 1.8,
-        "tp_atr": 3.6,
-        "time_stop_velas": 36
-      },
-      "justificacion_cuantitativa": "Testeo del soporte tendencial en activos con sesgo alcista de 7 dias confirma continuacion de impulso tras correccion."
-    },
-    {
-      "id": "H-W01-03",
-      "nombre": "ETH_APT_Bollinger_Reclaim_Squeeze",
-      "familia": "BOLLINGER_RECLAIM",
-      "temporalidad": "15m",
-      "direccion": "LONG",
-      "regla_entrada": "Low[t-1] < LowerBand(lookback=20, mult=2) y Close[t] > LowerBand(lookback=20, mult=2) y Close[t] > EMA(trend=100, t) y RSI(14) < 40",
-      "regla_salida": "SL = Entrada - 1.4 * ATR(14), TP = Entrada + 2.8 * ATR(14), TimeStop = 28 velas",
-      "setup_tecnico": {
-        "tipo_senal": "BB_RECLAIM",
-        "ema_trend": 100,
-        "lookback": 20,
-        "rsi_len": 14,
-        "rsi_umbral": 40.0,
+        "rsi_umbral": 42.0,
+        "smc_umbral": 1.3,
         "sl_atr": 1.4,
-        "tp_atr": 2.8,
-        "time_stop_velas": 28
+        "tp_atr": 3.2,
+        "time_stop_velas": 30
       },
-      "justificacion_cuantitativa": "Reincorporacion sobre la banda de Bollinger inferior dentro del regimen tendencial alcista aprovecha la reversion a la media."
+      "justificacion_cuantitativa": "HYPE posee tendencia alcista de 7 dias positiva y alta actividad de volumen institucional para absorcion de stops."
     }
-  ],
-  "fecha_auditoria_vet": "2026-12-17 23:21 VET"
+  ]
 }
