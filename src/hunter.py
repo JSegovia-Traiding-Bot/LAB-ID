@@ -125,25 +125,37 @@ def get_candidate_gemini_models(api_key):
 
 def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
     if not api_key:
-        print("[WARN] GEMINI_API_KEY vacia.")
         return None, "NINGUNO"
 
     models_queue = get_candidate_gemini_models(api_key)
     top_vol = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)[:8]
 
     prompt = (
-        "Actua como investigador cuantitativo experto en Futuros Perpetuos USDT-M de Gate.io. "
-        "Regla estricta: responde UNICAMENTE con un arreglo JSON valido (sin markdown, sin comillas triples, sin texto extra) "
-        "y usa SOLO caracteres ASCII puros.\n"
-        f"Semana actual: {week_num} de 12. Enfoque obligatorio: {phase['enfoque']} ({phase['descripcion']}). "
+        "Actua como investigador cuantitativo en Futuros Perpetuos USDT-M de Gate.io. "
+        "Responde UNICAMENTE con un arreglo JSON valido (sin markdown, sin comillas triples) usando SOLO caracteres ASCII puros.\n"
+        f"Semana actual: {week_num} de 12. Enfoque: {phase['enfoque']} ({phase['descripcion']}). "
         f"Direccion permitida: {phase['direccion']}. Temporalidades permitidas: {phase['temporalidades']}.\n"
         f"IDs ya evaluados (no repetir): {history_ids[-20:]}.\n"
-        f"Datos reales actuales Gate.io Futures (Top volatilidad 24h): {json.dumps(top_vol)}.\n"
-        "Genera exactamente 3 hipotesis matematicas nuevas basadas SOLO en OHLCV, Funding Rate y Open Interest gratuitos. "
-        "Cada objeto del arreglo JSON debe tener exactamente estas claves:\n"
-        "id (ej. H-W01-01), nombre (corto ASCII), familia, activo_principal, temporalidad, direccion, "
-        "regla_entrada (formula matematica exacta con indicadores clasicos), regla_salida (TP/SL basado en ATR o estructura), "
-        "parametros (objeto con valores numericos), justificacion_cuantitativa (1 frase corta ASCII)."
+        f"Datos actuales Gate.io Futures: {json.dumps(top_vol)}.\n"
+        "Genera exactamente 3 hipotesis matematicas nuevas basadas SOLO en OHLCV, Funding Rate y Open Interest gratuitos.\n"
+        "Cada objeto JSON debe tener exactamente estas claves:\n"
+        "1. id: string (ej. H-W01-01)\n"
+        "2. nombre: string corto ASCII\n"
+        "3. familia: una de [LIQUIDITY_SWEEP_REVERSAL, VOLATILITY_COMPRESSION_SQUEEZE, EMA_PULLBACK_MOMENTUM, BOLLINGER_RECLAIM, DONCHIAN_BREAKOUT]\n"
+        "4. temporalidad: string ('15m', '1h' o '4h')\n"
+        "5. direccion: string ('LONG' o 'BOTH')\n"
+        "6. regla_entrada: descripcion matematica clara\n"
+        "7. regla_salida: descripcion TP/SL/TimeStop\n"
+        "8. setup_tecnico: objeto JSON con estos campos numericos exactos para el motor backtest:\n"
+        "   - tipo_senal: uno de ['SWEEP_RECLAIM', 'SQUEEZE_BREAK', 'EMA_PULLBACK', 'BB_RECLAIM', 'DONCHIAN_BREAK']\n"
+        "   - ema_trend: entero (ej. 100 o 200)\n"
+        "   - lookback: entero (ej. 15, 20 o 30)\n"
+        "   - rsi_len: entero (ej. 14)\n"
+        "   - rsi_umbral: numero (ej. 35 para oversold o 55 para momentum)\n"
+        "   - sl_atr: float (ej. 1.5)\n"
+        "   - tp_atr: float (ej. 2.5 o 3.0)\n"
+        "   - time_stop_velas: entero (ej. 24 o 48)\n"
+        "9. justificacion_cuantitativa: 1 frase corta ASCII."
     )
 
     payload = {
@@ -164,8 +176,8 @@ def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
                     if raw_text.startswith("```"):
                         raw_text = raw_text.strip("`").replace("json\n", "", 1).strip()
                     parsed = json.loads(raw_text)
-                    if isinstance(parsed, list) and len(parsed) >= 3:
-                        print(f"[OK] Gemini ({model_name}) genero 3 hipotesis validas.")
+                    if isinstance(parsed, list) and len(parsed) >= 3 and "setup_tecnico" in parsed[0]:
+                        print(f"[OK] Gemini ({model_name}) genero 3 hipotesis sincronizadas con JUEZ.")
                         return parsed[:3], model_name
             except urllib.error.HTTPError as e:
                 err_msg = e.read().decode("ascii", errors="ignore")
@@ -175,60 +187,79 @@ def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
                 print(f"[WARN] {model_name} error: {e}")
                 time.sleep(3)
         if round_num < 2:
-            print("[INFO] Esperando 8 segundos antes de segunda ronda anti-saturacion...")
             time.sleep(8)
 
     return None, "NINGUNO"
 
 def fallback_python_hypotheses(week_num, phase, metrics):
-    sorted_m = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)
-    picks = [m["symbol"] for m in sorted_m[:3]] if len(sorted_m) >= 3 else ["BTC_USDT", "ETH_USDT", "SOL_USDT"]
-    tf = phase["temporalidades"]
+    tf = phase["temporalidades"][0] if isinstance(phase["temporalidades"], list) else "1h"
     direction = phase["direccion"] if phase["direccion"] != "BOTH" else "LONG"
 
-    templates = [
+    return [
         {
             "id": f"H-W{week_num:02d}-01",
             "nombre": "SWEEP_EMA200_RECLAIM",
             "familia": "LIQUIDITY_SWEEP_REVERSAL",
-            "activo_principal": picks,
             "temporalidad": tf,
             "direccion": direction,
-            "regla_entrada": "Close > EMA(200) y Low < Min(Low, 20) previo y Close > Open con Volumen > 1.5 * SMA(Vol, 20)",
-            "regla_salida": "SL = Low vela senal - 0.5 * ATR(14); TP = Entry + 2.2 * Riesgo",
-            "parametros": {"ema_len": 200, "lookback": 20, "vol_mult": 1.5, "rr": 2.2},
-            "justificacion_cuantitativa": "Captura barridos de liquidez en tendencia alcista verificada en Gate.io."
+            "regla_entrada": "Close > EMA(200) y Low < Min(Low, 20) y Close > Open y RSI(14) < 42",
+            "regla_salida": "SL = 1.5*ATR(14); TP = 2.8*ATR(14); TimeStop = 36 velas",
+            "setup_tecnico": {
+                "tipo_senal": "SWEEP_RECLAIM",
+                "ema_trend": 200,
+                "lookback": 20,
+                "rsi_len": 14,
+                "rsi_umbral": 42,
+                "sl_atr": 1.5,
+                "tp_atr": 2.8,
+                "time_stop_velas": 36
+            },
+            "justificacion_cuantitativa": "Captura barridos de liquidez en tendencia alcista sobre universo 21 activos."
         },
         {
             "id": f"H-W{week_num:02d}-02",
             "nombre": "ATR_COMPRESSION_BREAK",
             "familia": "VOLATILITY_COMPRESSION_SQUEEZE",
-            "activo_principal": picks,
             "temporalidad": tf,
             "direccion": direction,
-            "regla_entrada": "ATR(14)/Close < Percentil20(ATR/Close, 100) y Close > Max(High, 15) con RSI(14) entre 52 y 68",
-            "regla_salida": "SL = Entry - 1.5 * ATR(14); TP = Entry + 3.0 * ATR(14)",
-            "parametros": {"atr_len": 14, "break_len": 15, "sl_atr": 1.5, "tp_atr": 3.0},
-            "justificacion_cuantitativa": "Expansiones tras compresion de rango reducen falsos quiebres en futuros."
+            "regla_entrada": "ATR(14) < SMA(ATR, 50)*0.85 y Close > Max(High, 20) y RSI(14) > 54",
+            "regla_salida": "SL = 1.6*ATR(14); TP = 3.2*ATR(14); TimeStop = 48 velas",
+            "setup_tecnico": {
+                "tipo_senal": "SQUEEZE_BREAK",
+                "ema_trend": 100,
+                "lookback": 20,
+                "rsi_len": 14,
+                "rsi_umbral": 54,
+                "sl_atr": 1.6,
+                "tp_atr": 3.2,
+                "time_stop_velas": 48
+            },
+            "justificacion_cuantitativa": "Expansiones tras compresion de volatilidad en futuros perpetuos."
         },
         {
             "id": f"H-W{week_num:02d}-03",
-            "nombre": "VWAP_PULLBACK_OI_UP",
-            "familia": "VWAP_DEVIATION_RECLAIM",
-            "activo_principal": picks,
+            "nombre": "EMA_PULLBACK_MOMENTUM",
+            "familia": "EMA_PULLBACK_MOMENTUM",
             "temporalidad": tf,
             "direccion": direction,
-            "regla_entrada": "Close > EMA(50) y Low <= EMA(21) y Close > EMA(21) y RSI(14) > 50",
-            "regla_salida": "SL = Entry - 1.8 * ATR(14); TP = Entry + 2.7 * ATR(14)",
-            "parametros": {"ema_fast": 21, "ema_slow": 50, "sl_atr": 1.8, "tp_atr": 2.7},
-            "justificacion_cuantitativa": "Continuacion de impulso tras retroceso controlado a media dinamica."
+            "regla_entrada": "Close > EMA(100) y Low <= EMA(20) y Close > EMA(20) y RSI(14) > 50",
+            "regla_salida": "SL = 1.5*ATR(14); TP = 2.6*ATR(14); TimeStop = 32 velas",
+            "setup_tecnico": {
+                "tipo_senal": "EMA_PULLBACK",
+                "ema_trend": 100,
+                "lookback": 20,
+                "rsi_len": 14,
+                "rsi_umbral": 50,
+                "sl_atr": 1.5,
+                "tp_atr": 2.6,
+                "time_stop_velas": 32
+            },
+            "justificacion_cuantitativa": "Continuacion de impulso tras retroceso a media rapida en tendencia."
         }
     ]
-    return templates
 
 def send_telegram(token, chat_id, text):
     if not token or not chat_id:
-        print("[ERROR] Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID.")
         return
     url = "https://" + TELEGRAM_HOST + "/bot" + token + "/sendMessage"
     payload = json.dumps({"chat_id": chat_id, "text": text}).encode("ascii", errors="ignore")
@@ -236,22 +267,17 @@ def send_telegram(token, chat_id, text):
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             print(f"[OK] Telegram enviado. HTTP {resp.status}")
-    except urllib.error.HTTPError as e:
-        print(f"[ERROR] Telegram HTTPError {e.code}: {e.read().decode('ascii', errors='ignore')}")
     except Exception as e:
         print(f"[ERROR] Telegram fallo: {e}")
 
 def main():
-    print("[INFO] Iniciando HUNTER...")
+    print("[INFO] Iniciando HUNTER (Sincronizado con JUEZ V3.0)...")
     params = load_json("config/parametros_lab.json")
     registry = load_json("data/registro_maestro_id.json", default={"evaluadas": list(), "aprobadas": list()})
     history_ids = [item.get("id", "") for item in registry.get("evaluadas", list())]
 
     now_vet, week_num, phase = get_current_week_info(params)
-    print(f"[INFO] Semana {week_num}/12 | Enfoque: {phase['enfoque']}")
-
     metrics = scan_market_metrics(params["activos_usdt_m"])
-    print(f"[INFO] Activos escaneados en Gate.io: {len(metrics)}/21")
 
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     hypotheses, used_model = call_gemini_hunter(gemini_key, week_num, phase, metrics, history_ids)
@@ -277,16 +303,16 @@ def main():
         f"Fecha: {now_vet.strftime('%Y-%m-%d %H:%M VET')}",
         f"Enfoque: {phase['enfoque']}",
         f"Motor: {source_mode}",
-        f"Activos escaneados: {len(metrics)}/21 (Gate.io USDT-M)",
+        f"Universo: 21 activos Gate.io USDT-M (Auditoria 84M V3.0)",
         "----------------------------------------"
     ]
     for idx, h in enumerate(hypotheses, 1):
         lines.append(f"{idx}. [{h.get('id')}] {h.get('nombre')}")
-        lines.append(f"   Par: {h.get('activo_principal')} | TF: {h.get('temporalidad')} | Dir: {h.get('direccion')}")
+        lines.append(f"   TF: {h.get('temporalidad')} | Dir: {h.get('direccion')} | Tipo: {h.get('setup_tecnico', {}).get('tipo_senal')}")
         lines.append(f"   Entrada: {h.get('regla_entrada')}")
         lines.append(f"   Salida: {h.get('regla_salida')}")
     lines.append("----------------------------------------")
-    lines.append("Estado: Enviadas a buzon para auditoria del JUEZ (19:00 VET).")
+    lines.append("Estado: Listas en buzon para auditoria del JUEZ (19:00 VET).")
 
     send_telegram(
         os.environ.get("TELEGRAM_TOKEN", "").strip(),
