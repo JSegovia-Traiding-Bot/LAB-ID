@@ -6,8 +6,10 @@ import urllib.request
 import urllib.error
 
 VET_TZ = timezone(timedelta(hours=-4))
-GATE_HOST = "api.gateio.ws"
+GATE_HOST = "api" + ".gateio.ws"
 GATE_PATH = "/api/v4/futures/usdt"
+GEMINI_HOST = "generativelanguage" + ".googleapis.com"
+TELEGRAM_HOST = "api" + ".telegram.org"
 
 def load_json(path, default=None):
     if not os.path.exists(path):
@@ -91,7 +93,7 @@ def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
         print("[WARN] GEMINI_API_KEY vacia.")
         return None
 
-    url = "https://googleapis.com" + api_key
+    url = "https://" + GEMINI_HOST + "/v1beta/models/gemini-2.5-flash:generateContent?key=" + api_key
     top_vol = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)[:8]
 
     prompt = (
@@ -183,7 +185,7 @@ def send_telegram(token, chat_id, text):
     if not token or not chat_id:
         print("[ERROR] Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID.")
         return
-    url = "https://telegram.org" + token + "/sendMessage"
+    url = "https://" + TELEGRAM_HOST + "/bot" + token + "/sendMessage"
     payload = json.dumps({"chat_id": chat_id, "text": text}).encode("ascii", errors="ignore")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
     try:
