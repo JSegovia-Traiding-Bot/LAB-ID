@@ -8,19 +8,16 @@ import urllib.error
 VET_TZ = timezone(timedelta(hours=-4))
 GATE_BASE_URL = "https://gateio.ws"
 
-
 def load_json(path, default=None):
     if not os.path.exists(path):
         return default if default is not None else {}
     with open(path, "r", encoding="ascii", errors="ignore") as f:
         return json.load(f)
 
-
 def save_json(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="ascii") as f:
         json.dump(data, f, indent=2, ensure_ascii=True)
-
 
 def fetch_gate_json(endpoint):
     url = f"{GATE_BASE_URL}{endpoint}"
@@ -28,9 +25,9 @@ def fetch_gate_json(endpoint):
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             return json.loads(resp.read().decode("ascii", errors="ignore"))
-    except Exception:
+    except Exception as e:
+        print(f"[WARN] Error Gate.io {endpoint}: {e}")
         return None
-
 
 def get_current_week_info(params):
     now_vet = datetime.now(VET_TZ)
@@ -46,7 +43,6 @@ def get_current_week_info(params):
     else:
         phase = cal["semanas_9_12"]
     return now_vet, week_num, phase
-
 
 def scan_market_metrics(contracts):
     contracts_info = fetch_gate_json("/contracts") or []
@@ -89,9 +85,9 @@ def scan_market_metrics(contracts):
         time.sleep(0.15)
     return metrics
 
-
 def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
     if not api_key:
+        print("[WARN] GEMINI_API_KEY vacia.")
         return None
 
     url = f"https://googleapis.com{api_key}"
@@ -130,16 +126,16 @@ def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
                 raw_text = raw_text.strip("`").replace("json\n", "", 1).strip()
             parsed = json.loads(raw_text)
             if isinstance(parsed, list) and len(parsed) >= 3:
+                print("[OK] Gemini genero 3 hipotesis validas.")
                 return parsed[:3]
-    except Exception:
-        return None
+    except Exception as e:
+        print(f"[WARN] Fallo llamada Gemini API: {e}")
     return None
-
 
 def fallback_python_hypotheses(week_num, phase, metrics):
     sorted_m = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)
     picks = [m["symbol"] for m in sorted_m[:3]] if len(sorted_m) >= 3 else ["BTC_USDT", "ETH_USDT", "SOL_USDT"]
-    tf = phase["temporalidades"][0]
+    tf = phase["temporalidades"]
     direction = phase["direccion"] if phase["direccion"] != "BOTH" else "LONG"
 
     templates = [
@@ -147,7 +143,7 @@ def fallback_python_hypotheses(week_num, phase, metrics):
             "id": f"H-W{week_num:02d}-01",
             "nombre": "SWEEP_EMA200_RECLAIM",
             "familia": "LIQUIDITY_SWEEP_REVERSAL",
-            "activo_principal": picks[0],
+            "activo_principal": picks,
             "temporalidad": tf,
             "direccion": direction,
             "regla_entrada": "Close > EMA(200) y Low < Min(Low, 20) previo y Close > Open con Volumen > 1.5 * SMA(Vol, 20)",
@@ -159,7 +155,7 @@ def fallback_python_hypotheses(week_num, phase, metrics):
             "id": f"H-W{week_num:02d}-02",
             "nombre": "ATR_COMPRESSION_BREAK",
             "familia": "VOLATILITY_COMPRESSION_SQUEEZE",
-            "activo_principal": picks[1],
+            "activo_principal": picks,
             "temporalidad": tf,
             "direccion": direction,
             "regla_entrada": "ATR(14)/Close < Percentil20(ATR/Close, 100) y Close > Max(High, 15) con RSI(14) entre 52 y 68",
@@ -171,7 +167,7 @@ def fallback_python_hypotheses(week_num, phase, metrics):
             "id": f"H-W{week_num:02d}-03",
             "nombre": "VWAP_PULLBACK_OI_UP",
             "familia": "VWAP_DEVIATION_RECLAIM",
-            "activo_principal": picks[2],
+            "activo_principal": picks,
             "temporalidad": tf,
             "direccion": direction,
             "regla_entrada": "Close > EMA(50) y Low <= EMA(21) y Close > EMA(21) y RSI(14) > 50",
@@ -182,26 +178,32 @@ def fallback_python_hypotheses(week_num, phase, metrics):
     ]
     return templates
 
-
 def send_telegram(token, chat_id, text):
     if not token or not chat_id:
+        print("[ERROR] Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID.")
         return
     url = f"https://telegram.org{token}/sendMessage"
     payload = json.dumps({"chat_id": chat_id, "text": text}).encode("ascii", errors="ignore")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
     try:
-        urllib.request.urlopen(req, timeout=15)
-    except Exception:
-        pass
-
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            print(f"[OK] Telegram enviado. HTTP {resp.status}")
+    except urllib.error.HTTPError as e:
+        print(f"[ERROR] Telegram HTTPError {e.code}: {e.read().decode('ascii', errors='ignore')}")
+    except Exception as e:
+        print(f"[ERROR] Telegram fallo: {e}")
 
 def main():
+    print("[INFO] Iniciando HUNTER...")
     params = load_json("config/parametros_lab.json")
     registry = load_json("data/registro_maestro_id.json", default={"evaluadas": [], "aprobadas": []})
     history_ids = [item.get("id", "") for item in registry.get("evaluadas", [])]
 
     now_vet, week_num, phase = get_current_week_info(params)
+    print(f"[INFO] Semana {week_num}/12 | Enfoque: {phase['enfoque']}")
+
     metrics = scan_market_metrics(params["activos_usdt_m"])
+    print(f"[INFO] Activos escaneados en Gate.io: {len(metrics)}/21")
 
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     hypotheses = call_gemini_hunter(gemini_key, week_num, phase, metrics, history_ids)
@@ -220,6 +222,7 @@ def main():
         "hipotesis": hypotheses
     }
     save_json("data/hipotesis_pendientes.json", output_bundle)
+    print("[OK] Archivo data/hipotesis_pendientes.json guardado.")
 
     lines = [
         f"LAB-ID | REPORTE HUNTER (SEMANA {week_num}/12)",
@@ -242,7 +245,6 @@ def main():
         os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
         "\n".join(lines)
     )
-
 
 if __name__ == "__main__":
     main()
