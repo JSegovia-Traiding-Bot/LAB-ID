@@ -48,7 +48,7 @@ def get_current_week_info(params):
     return now_vet, week_num, phase
 
 def scan_market_metrics(contracts):
-    contracts_info = fetch_gate_json("/contracts") or []
+    contracts_info = fetch_gate_json("/contracts") or list()
     funding_map = {}
     oi_map = {}
     for item in contracts_info:
@@ -60,7 +60,7 @@ def scan_market_metrics(contracts):
             except (ValueError, TypeError):
                 pass
 
-    metrics = []
+    metrics = list()
     for sym in contracts:
         candles = fetch_gate_json(f"/candlesticks?contract={sym}&interval=1h&limit=168")
         if not candles or len(candles) < 24:
@@ -88,42 +88,47 @@ def scan_market_metrics(contracts):
         time.sleep(0.15)
     return metrics
 
-def get_available_gemini_model(api_key):
+def get_candidate_gemini_models(api_key):
     list_url = "https://" + GEMINI_HOST + "/v1beta/models?key=" + api_key
     req = urllib.request.Request(list_url, headers={"Accept": "application/json"})
     blocked = ("embedding", "tts", "audio", "vision", "image", "aqa", "learnlm")
+    priority = [
+        "models/gemini-3.5-flash-lite",
+        "models/gemini-3.5-flash",
+        "models/gemini-2.5-flash-lite",
+        "models/gemini-2.0-flash"
+    ]
+    candidates = list()
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("ascii", errors="ignore"))
-            models = data.get("models", [])
-            valid = []
+            models = data.get("models", list())
+            valid = list()
             for m in models:
                 name = m.get("name", "")
                 low_name = name.lower()
-                methods = m.get("supportedGenerationMethods", [])
+                methods = m.get("supportedGenerationMethods", list())
                 if "generateContent" in methods and "gemini" in low_name and not any(b in low_name for b in blocked):
                     valid.append(name)
-            for exact in ["models/gemini-3.5-flash-lite", "models/gemini-3.5-flash", "models/gemini-2.5-flash-lite", "models/gemini-2.0-flash"]:
-                if exact in valid:
-                    return exact
-            for pref in ["flash", "pro"]:
-                for v in valid:
-                    if pref in v.lower():
-                        return v
-            if valid:
-                return valid[0]
+            for p in priority:
+                if p in valid and p not in candidates:
+                    candidates.append(p)
+            for v in valid:
+                if ("flash" in v.lower() or "pro" in v.lower()) and v not in candidates:
+                    candidates.append(v)
     except Exception as e:
         print(f"[WARN] No se pudo listar modelos Gemini: {e}")
-    return "models/gemini-2.0-flash"
+
+    if not candidates:
+        candidates = ["models/gemini-3.5-flash-lite", "models/gemini-2.5-flash-lite"]
+    return candidates[:4]
 
 def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
     if not api_key:
         print("[WARN] GEMINI_API_KEY vacia.")
-        return None
+        return None, "NINGUNO"
 
-    model_name = get_available_gemini_model(api_key)
-    print(f"[INFO] Usando modelo Gemini detectado: {model_name}")
-    url = "https://" + GEMINI_HOST + "/v1beta/" + model_name + ":generateContent?key=" + api_key
+    models_queue = get_candidate_gemini_models(api_key)
     top_vol = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)[:8]
 
     prompt = (
@@ -145,27 +150,35 @@ def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
     }
+    encoded_payload = json.dumps(payload).encode("ascii")
 
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("ascii"),
-        headers={"Content-Type": "application/json"}
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("ascii", errors="ignore"))
-            raw_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
-            if raw_text.startswith("```"):
-                raw_text = raw_text.strip("`").replace("json\n", "", 1).strip()
-            parsed = json.loads(raw_text)
-            if isinstance(parsed, list) and len(parsed) >= 3:
-                print("[OK] Gemini genero 3 hipotesis validas.")
-                return parsed[:3]
-    except urllib.error.HTTPError as e:
-        print(f"[WARN] Gemini HTTPError {e.code}: {e.read().decode('ascii', errors='ignore')}")
-    except Exception as e:
-        print(f"[WARN] Fallo llamada Gemini API: {e}")
-    return None
+    for round_num in range(1, 3):
+        for model_name in models_queue:
+            print(f"[INFO] Intento {round_num}/2 con modelo: {model_name}")
+            url = "https://" + GEMINI_HOST + "/v1beta/" + model_name + ":generateContent?key=" + api_key
+            req = urllib.request.Request(url, data=encoded_payload, headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    body = json.loads(resp.read().decode("ascii", errors="ignore"))
+                    raw_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    if raw_text.startswith("```"):
+                        raw_text = raw_text.strip("`").replace("json\n", "", 1).strip()
+                    parsed = json.loads(raw_text)
+                    if isinstance(parsed, list) and len(parsed) >= 3:
+                        print(f"[OK] Gemini ({model_name}) genero 3 hipotesis validas.")
+                        return parsed[:3], model_name
+            except urllib.error.HTTPError as e:
+                err_msg = e.read().decode("ascii", errors="ignore")
+                print(f"[WARN] {model_name} HTTP {e.code}: {err_msg[:140]}")
+                time.sleep(3)
+            except Exception as e:
+                print(f"[WARN] {model_name} error: {e}")
+                time.sleep(3)
+        if round_num < 2:
+            print("[INFO] Esperando 8 segundos antes de segunda ronda anti-saturacion...")
+            time.sleep(8)
+
+    return None, "NINGUNO"
 
 def fallback_python_hypotheses(week_num, phase, metrics):
     sorted_m = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)
@@ -241,8 +254,8 @@ def main():
     print(f"[INFO] Activos escaneados en Gate.io: {len(metrics)}/21")
 
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    hypotheses = call_gemini_hunter(gemini_key, week_num, phase, metrics, history_ids)
-    source_mode = "HIBRIDO (Python Gate.io + Gemini API)"
+    hypotheses, used_model = call_gemini_hunter(gemini_key, week_num, phase, metrics, history_ids)
+    source_mode = f"HIBRIDO ({used_model})"
 
     if not hypotheses:
         hypotheses = fallback_python_hypotheses(week_num, phase, metrics)
