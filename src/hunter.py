@@ -91,6 +91,7 @@ def scan_market_metrics(contracts):
 def get_available_gemini_model(api_key):
     list_url = "https://" + GEMINI_HOST + "/v1beta/models?key=" + api_key
     req = urllib.request.Request(list_url, headers={"Accept": "application/json"})
+    blocked = ("embedding", "tts", "audio", "vision", "image", "aqa", "learnlm")
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("ascii", errors="ignore"))
@@ -98,9 +99,13 @@ def get_available_gemini_model(api_key):
             valid = []
             for m in models:
                 name = m.get("name", "")
+                low_name = name.lower()
                 methods = m.get("supportedGenerationMethods", [])
-                if "generateContent" in methods and "gemini" in name.lower() and "embedding" not in name.lower():
+                if "generateContent" in methods and "gemini" in low_name and not any(b in low_name for b in blocked):
                     valid.append(name)
+            for exact in ["models/gemini-2.5-flash", "models/gemini-2.0-flash", "models/gemini-1.5-flash"]:
+                if exact in valid:
+                    return exact
             for pref in ["flash", "pro"]:
                 for v in valid:
                     if pref in v.lower():
@@ -226,8 +231,8 @@ def send_telegram(token, chat_id, text):
 def main():
     print("[INFO] Iniciando HUNTER...")
     params = load_json("config/parametros_lab.json")
-    registry = load_json("data/registro_maestro_id.json", default={"evaluadas": [], "aprobadas": []})
-    history_ids = [item.get("id", "") for item in registry.get("evaluadas", [])]
+    registry = load_json("data/registro_maestro_id.json", default={"evaluadas":, "aprobadas":})
+    history_ids = [item.get("id", "") for item in registry.get("evaluadas",)]
 
     now_vet, week_num, phase = get_current_week_info(params)
     print(f"[INFO] Semana {week_num}/12 | Enfoque: {phase['enfoque']}")
