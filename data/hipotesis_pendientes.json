@@ -1,5 +1,5 @@
 {
-  "timestamp_vet": "2026-12-17 20:55 VET",
+  "timestamp_vet": "2026-12-17 20:59 VET",
   "semana": 1,
   "enfoque": "LONG_15M_1H",
   "modo_generacion": "RESPALDO PYTHON PURO (Gate.io API)",
@@ -10,9 +10,9 @@
       "nombre": "SWEEP_EMA200_RECLAIM",
       "familia": "LIQUIDITY_SWEEP_REVERSAL",
       "activo_principal": [
-        "BTC_USDT",
-        "ETH_USDT",
-        "SOL_USDT"
+        "ZEC_USDT",
+        "DOT_USDT",
+        "LTC_USDT"
       ],
       "temporalidad": [
         "15m",
@@ -34,9 +34,9 @@
       "nombre": "ATR_COMPRESSION_BREAK",
       "familia": "VOLATILITY_COMPRESSION_SQUEEZE",
       "activo_principal": [
-        "BTC_USDT",
-        "ETH_USDT",
-        "SOL_USDT"
+        "ZEC_USDT",
+        "DOT_USDT",
+        "LTC_USDT"
       ],
       "temporalidad": [
         "15m",
@@ -58,9 +58,9 @@
       "nombre": "VWAP_PULLBACK_OI_UP",
       "familia": "VWAP_DEVIATION_RECLAIM",
       "activo_principal": [
-        "BTC_USDT",
-        "ETH_USDT",
-        "SOL_USDT"
+        "ZEC_USDT",
+        "DOT_USDT",
+        "LTC_USDT"
       ],
       "temporalidad": [
         "15m",
