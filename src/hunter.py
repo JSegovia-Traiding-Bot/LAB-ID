@@ -6,7 +6,8 @@ import urllib.request
 import urllib.error
 
 VET_TZ = timezone(timedelta(hours=-4))
-GATE_BASE_URL = "https://gateio.ws"
+GATE_HOST = "api.gateio.ws"
+GATE_PATH = "/api/v4/futures/usdt"
 
 def load_json(path, default=None):
     if not os.path.exists(path):
@@ -20,7 +21,7 @@ def save_json(path, data):
         json.dump(data, f, indent=2, ensure_ascii=True)
 
 def fetch_gate_json(endpoint):
-    url = f"{GATE_BASE_URL}{endpoint}"
+    url = "https://" + GATE_HOST + GATE_PATH + endpoint
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "LAB-ID-HUNTER/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -90,7 +91,7 @@ def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
         print("[WARN] GEMINI_API_KEY vacia.")
         return None
 
-    url = f"https://googleapis.com{api_key}"
+    url = "https://googleapis.com" + api_key
     top_vol = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)[:8]
 
     prompt = (
@@ -182,7 +183,7 @@ def send_telegram(token, chat_id, text):
     if not token or not chat_id:
         print("[ERROR] Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID.")
         return
-    url = f"https://telegram.org{token}/sendMessage"
+    url = "https://telegram.org" + token + "/sendMessage"
     payload = json.dumps({"chat_id": chat_id, "text": text}).encode("ascii", errors="ignore")
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
     try:
