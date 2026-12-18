@@ -1,0 +1,248 @@
+import json
+import os
+import time
+from datetime import datetime, timezone, timedelta
+import urllib.request
+import urllib.error
+
+VET_TZ = timezone(timedelta(hours=-4))
+GATE_BASE_URL = "https://gateio.ws"
+
+
+def load_json(path, default=None):
+    if not os.path.exists(path):
+        return default if default is not None else {}
+    with open(path, "r", encoding="ascii", errors="ignore") as f:
+        return json.load(f)
+
+
+def save_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="ascii") as f:
+        json.dump(data, f, indent=2, ensure_ascii=True)
+
+
+def fetch_gate_json(endpoint):
+    url = f"{GATE_BASE_URL}{endpoint}"
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "LAB-ID-HUNTER/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("ascii", errors="ignore"))
+    except Exception:
+        return None
+
+
+def get_current_week_info(params):
+    now_vet = datetime.now(VET_TZ)
+    start_dt = datetime.strptime(params["fecha_inicio_fase5"], "%Y-%m-%d").replace(tzinfo=VET_TZ)
+    days_elapsed = max(0, (now_vet - start_dt).days)
+    week_num = min(params["horizonte_semanas"], (days_elapsed // 7) + 1)
+
+    cal = params["calendario_investigacion"]
+    if week_num <= 4:
+        phase = cal["semanas_1_4"]
+    elif week_num <= 8:
+        phase = cal["semanas_5_8"]
+    else:
+        phase = cal["semanas_9_12"]
+    return now_vet, week_num, phase
+
+
+def scan_market_metrics(contracts):
+    contracts_info = fetch_gate_json("/contracts") or []
+    funding_map = {}
+    oi_map = {}
+    for item in contracts_info:
+        name = item.get("name")
+        if name:
+            try:
+                funding_map[name] = float(item.get("funding_rate", 0.0)) * 100.0
+                oi_map[name] = float(item.get("position_size", 0.0))
+            except (ValueError, TypeError):
+                pass
+
+    metrics = []
+    for sym in contracts:
+        candles = fetch_gate_json(f"/candlesticks?contract={sym}&interval=1h&limit=168")
+        if not candles or len(candles) < 24:
+            continue
+        closes = [float(c["c"]) for c in candles]
+        highs = [float(c["h"]) for c in candles]
+        lows = [float(c["l"]) for c in candles]
+        vols = [float(c["v"]) for c in candles]
+
+        last_close = closes[-1]
+        ret_7d = ((last_close - closes[0]) / closes[0]) * 100.0 if closes[0] > 0 else 0.0
+        tr_list = [(highs[i] - lows[i]) / closes[i] * 100.0 for i in range(-24, 0) if closes[i] > 0]
+        atr_pct_24h = sum(tr_list) / len(tr_list) if tr_list else 0.0
+        avg_vol_24h = sum(vols[-24:]) / 24.0
+
+        metrics.append({
+            "symbol": sym,
+            "close": round(last_close, 6),
+            "ret_7d_pct": round(ret_7d, 2),
+            "atr_24h_pct": round(atr_pct_24h, 3),
+            "funding_pct": round(funding_map.get(sym, 0.0), 4),
+            "open_interest": oi_map.get(sym, 0.0),
+            "avg_vol_24h": round(avg_vol_24h, 2)
+        })
+        time.sleep(0.15)
+    return metrics
+
+
+def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
+    if not api_key:
+        return None
+
+    url = f"https://googleapis.com{api_key}"
+    top_vol = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)[:8]
+
+    prompt = (
+        "Actua como investigador cuantitativo experto en Futuros Perpetuos USDT-M de Gate.io. "
+        "Regla estricta: responde UNICAMENTE con un arreglo JSON valido (sin markdown, sin comillas triples, sin texto extra) "
+        "y usa SOLO caracteres ASCII puros.\n"
+        f"Semana actual: {week_num} de 12. Enfoque obligatorio: {phase['enfoque']} ({phase['descripcion']}). "
+        f"Direccion permitida: {phase['direccion']}. Temporalidades permitidas: {phase['temporalidades']}.\n"
+        f"IDs ya evaluados (no repetir): {history_ids[-20:]}.\n"
+        f"Datos reales actuales Gate.io Futures (Top volatilidad 24h): {json.dumps(top_vol)}.\n"
+        "Genera exactamente 3 hipotesis matematicas nuevas basadas SOLO en OHLCV, Funding Rate y Open Interest gratuitos. "
+        "Cada objeto del arreglo JSON debe tener exactamente estas claves:\n"
+        "id (ej. H-W01-01), nombre (corto ASCII), familia, activo_principal, temporalidad, direccion, "
+        "regla_entrada (formula matematica exacta con indicadores clasicos), regla_salida (TP/SL basado en ATR o estructura), "
+        "parametros (objeto con valores numericos), justificacion_cuantitativa (1 frase corta ASCII)."
+    )
+
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
+    }
+
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("ascii"),
+        headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode("ascii", errors="ignore"))
+            raw_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
+            if raw_text.startswith("```"):
+                raw_text = raw_text.strip("`").replace("json\n", "", 1).strip()
+            parsed = json.loads(raw_text)
+            if isinstance(parsed, list) and len(parsed) >= 3:
+                return parsed[:3]
+    except Exception:
+        return None
+    return None
+
+
+def fallback_python_hypotheses(week_num, phase, metrics):
+    sorted_m = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)
+    picks = [m["symbol"] for m in sorted_m[:3]] if len(sorted_m) >= 3 else ["BTC_USDT", "ETH_USDT", "SOL_USDT"]
+    tf = phase["temporalidades"][0]
+    direction = phase["direccion"] if phase["direccion"] != "BOTH" else "LONG"
+
+    templates = [
+        {
+            "id": f"H-W{week_num:02d}-01",
+            "nombre": "SWEEP_EMA200_RECLAIM",
+            "familia": "LIQUIDITY_SWEEP_REVERSAL",
+            "activo_principal": picks[0],
+            "temporalidad": tf,
+            "direccion": direction,
+            "regla_entrada": "Close > EMA(200) y Low < Min(Low, 20) previo y Close > Open con Volumen > 1.5 * SMA(Vol, 20)",
+            "regla_salida": "SL = Low vela senal - 0.5 * ATR(14); TP = Entry + 2.2 * Riesgo",
+            "parametros": {"ema_len": 200, "lookback": 20, "vol_mult": 1.5, "rr": 2.2},
+            "justificacion_cuantitativa": "Captura barridos de liquidez en tendencia alcista verificada en Gate.io."
+        },
+        {
+            "id": f"H-W{week_num:02d}-02",
+            "nombre": "ATR_COMPRESSION_BREAK",
+            "familia": "VOLATILITY_COMPRESSION_SQUEEZE",
+            "activo_principal": picks[1],
+            "temporalidad": tf,
+            "direccion": direction,
+            "regla_entrada": "ATR(14)/Close < Percentil20(ATR/Close, 100) y Close > Max(High, 15) con RSI(14) entre 52 y 68",
+            "regla_salida": "SL = Entry - 1.5 * ATR(14); TP = Entry + 3.0 * ATR(14)",
+            "parametros": {"atr_len": 14, "break_len": 15, "sl_atr": 1.5, "tp_atr": 3.0},
+            "justificacion_cuantitativa": "Expansiones tras compresion de rango reducen falsos quiebres en futuros."
+        },
+        {
+            "id": f"H-W{week_num:02d}-03",
+            "nombre": "VWAP_PULLBACK_OI_UP",
+            "familia": "VWAP_DEVIATION_RECLAIM",
+            "activo_principal": picks[2],
+            "temporalidad": tf,
+            "direccion": direction,
+            "regla_entrada": "Close > EMA(50) y Low <= EMA(21) y Close > EMA(21) y RSI(14) > 50",
+            "regla_salida": "SL = Entry - 1.8 * ATR(14); TP = Entry + 2.7 * ATR(14)",
+            "parametros": {"ema_fast": 21, "ema_slow": 50, "sl_atr": 1.8, "tp_atr": 2.7},
+            "justificacion_cuantitativa": "Continuacion de impulso tras retroceso controlado a media dinamica."
+        }
+    ]
+    return templates
+
+
+def send_telegram(token, chat_id, text):
+    if not token or not chat_id:
+        return
+    url = f"https://telegram.org{token}/sendMessage"
+    payload = json.dumps({"chat_id": chat_id, "text": text}).encode("ascii", errors="ignore")
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=15)
+    except Exception:
+        pass
+
+
+def main():
+    params = load_json("config/parametros_lab.json")
+    registry = load_json("data/registro_maestro_id.json", default={"evaluadas": [], "aprobadas": []})
+    history_ids = [item.get("id", "") for item in registry.get("evaluadas", [])]
+
+    now_vet, week_num, phase = get_current_week_info(params)
+    metrics = scan_market_metrics(params["activos_usdt_m"])
+
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    hypotheses = call_gemini_hunter(gemini_key, week_num, phase, metrics, history_ids)
+    source_mode = "HIBRIDO (Python Gate.io + Gemini API)"
+
+    if not hypotheses:
+        hypotheses = fallback_python_hypotheses(week_num, phase, metrics)
+        source_mode = "RESPALDO PYTHON PURO (Gate.io API)"
+
+    output_bundle = {
+        "timestamp_vet": now_vet.strftime("%Y-%m-%d %H:%M VET"),
+        "semana": week_num,
+        "enfoque": phase["enfoque"],
+        "modo_generacion": source_mode,
+        "estado": "PENDIENTE_JUEZ",
+        "hipotesis": hypotheses
+    }
+    save_json("data/hipotesis_pendientes.json", output_bundle)
+
+    lines = [
+        f"LAB-ID | REPORTE HUNTER (SEMANA {week_num}/12)",
+        f"Fecha: {now_vet.strftime('%Y-%m-%d %H:%M VET')}",
+        f"Enfoque: {phase['enfoque']}",
+        f"Motor: {source_mode}",
+        f"Activos escaneados: {len(metrics)}/21 (Gate.io USDT-M)",
+        "----------------------------------------"
+    ]
+    for idx, h in enumerate(hypotheses, 1):
+        lines.append(f"{idx}. [{h.get('id')}] {h.get('nombre')}")
+        lines.append(f"   Par: {h.get('activo_principal')} | TF: {h.get('temporalidad')} | Dir: {h.get('direccion')}")
+        lines.append(f"   Entrada: {h.get('regla_entrada')}")
+        lines.append(f"   Salida: {h.get('regla_salida')}")
+    lines.append("----------------------------------------")
+    lines.append("Estado: Enviadas a buzon para auditoria del JUEZ (19:00 VET).")
+
+    send_telegram(
+        os.environ.get("TELEGRAM_TOKEN", "").strip(),
+        os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
+        "\n".join(lines)
+    )
+
+
+if __name__ == "__main__":
+    main()
