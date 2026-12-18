@@ -103,7 +103,7 @@ def get_available_gemini_model(api_key):
                 methods = m.get("supportedGenerationMethods", [])
                 if "generateContent" in methods and "gemini" in low_name and not any(b in low_name for b in blocked):
                     valid.append(name)
-            for exact in ["models/gemini-2.5-flash", "models/gemini-2.0-flash", "models/gemini-1.5-flash"]:
+            for exact in ["models/gemini-3.5-flash-lite", "models/gemini-3.5-flash", "models/gemini-2.5-flash-lite", "models/gemini-2.0-flash"]:
                 if exact in valid:
                     return exact
             for pref in ["flash", "pro"]:
