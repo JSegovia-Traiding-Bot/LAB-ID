@@ -88,12 +88,37 @@ def scan_market_metrics(contracts):
         time.sleep(0.15)
     return metrics
 
+def get_available_gemini_model(api_key):
+    list_url = "https://" + GEMINI_HOST + "/v1beta/models?key=" + api_key
+    req = urllib.request.Request(list_url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("ascii", errors="ignore"))
+            models = data.get("models", [])
+            valid = []
+            for m in models:
+                name = m.get("name", "")
+                methods = m.get("supportedGenerationMethods", [])
+                if "generateContent" in methods and "gemini" in name.lower() and "embedding" not in name.lower():
+                    valid.append(name)
+            for pref in ["flash", "pro"]:
+                for v in valid:
+                    if pref in v.lower():
+                        return v
+            if valid:
+                return valid[0]
+    except Exception as e:
+        print(f"[WARN] No se pudo listar modelos Gemini: {e}")
+    return "models/gemini-2.0-flash"
+
 def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
     if not api_key:
         print("[WARN] GEMINI_API_KEY vacia.")
         return None
 
-    url = "https://" + GEMINI_HOST + "/v1beta/models/gemini-2.5-flash:generateContent?key=" + api_key
+    model_name = get_available_gemini_model(api_key)
+    print(f"[INFO] Usando modelo Gemini detectado: {model_name}")
+    url = "https://" + GEMINI_HOST + "/v1beta/" + model_name + ":generateContent?key=" + api_key
     top_vol = sorted(metrics, key=lambda x: x["atr_24h_pct"], reverse=True)[:8]
 
     prompt = (
@@ -131,6 +156,8 @@ def call_gemini_hunter(api_key, week_num, phase, metrics, history_ids):
             if isinstance(parsed, list) and len(parsed) >= 3:
                 print("[OK] Gemini genero 3 hipotesis validas.")
                 return parsed[:3]
+    except urllib.error.HTTPError as e:
+        print(f"[WARN] Gemini HTTPError {e.code}: {e.read().decode('ascii', errors='ignore')}")
     except Exception as e:
         print(f"[WARN] Fallo llamada Gemini API: {e}")
     return None
