@@ -124,6 +124,70 @@
         "Inestable en plato +-20% (PF_min=0.211)",
         "Monte Carlo P5 negativo (-9.09%)"
       ]
+    },
+    {
+      "id": "H-W01-07",
+      "nombre": "ZEC FVG Retest Lower Sweep",
+      "fecha_vet": "2026-12-20 19:27 VET",
+      "veredicto": "C",
+      "flota_is": [],
+      "oos_pf_stress": 0.0,
+      "oos_trades": 0,
+      "oos_pnl_pct": 0.0,
+      "mc_p5": -99.0,
+      "mc_dd_p95": 99.0,
+      "motivos": [
+        "Sin activos ganadores en IS (PF>=1.25)",
+        "Muestra OOS insuficiente (0<150)",
+        "PF OOS estres 0.15% bajo (0.0<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.0)",
+        "Monte Carlo P5 negativo (-99.0%)"
+      ]
+    },
+    {
+      "id": "H-W01-08",
+      "nombre": "NEAR Institutional OB Mitigation",
+      "fecha_vet": "2026-12-20 19:27 VET",
+      "veredicto": "C",
+      "flota_is": [
+        "RENDER_USDT",
+        "HYPE_USDT",
+        "DOGE_USDT"
+      ],
+      "oos_pf_stress": 0.473,
+      "oos_trades": 29,
+      "oos_pnl_pct": -22.81,
+      "mc_p5": -43.67,
+      "mc_dd_p95": 44.96,
+      "motivos": [
+        "Muestra OOS insuficiente (29<150)",
+        "PF OOS estres 0.15% bajo (0.473<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.419)",
+        "Monte Carlo P5 negativo (-43.67%)"
+      ]
+    },
+    {
+      "id": "H-W01-09",
+      "nombre": "OP POC Volume Profile Reclaim",
+      "fecha_vet": "2026-12-20 19:27 VET",
+      "veredicto": "B",
+      "flota_is": [
+        "DOT_USDT"
+      ],
+      "oos_pf_stress": 1.205,
+      "oos_trades": 7,
+      "oos_pnl_pct": 0.66,
+      "mc_p5": -99.0,
+      "mc_dd_p95": 99.0,
+      "motivos": [
+        "Muestra OOS insuficiente (7<150)",
+        "PF OOS estres 0.15% bajo (1.205<1.25)",
+        "Fallo OOS ciego (<30% PnL total o negativo)",
+        "Inestable en plato +-20% (PF_min=0.6)",
+        "Monte Carlo P5 negativo (-99.0%)"
+      ]
     }
   ],
   "aprobadas": []
