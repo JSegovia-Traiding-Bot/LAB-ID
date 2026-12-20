@@ -1,22 +1,43 @@
 {
-  "timestamp_vet": "2026-12-18 10:11 VET",
+  "timestamp_vet": "2026-12-20 18:31 VET",
   "semana": 1,
   "enfoque": "LONG_15M_1H",
   "modo_generacion": "HIBRIDO SMC (models/gemini-3.5-flash-lite)",
-  "estado": "AUDITADO_JUEZ",
+  "estado": "PENDIENTE_JUEZ",
   "hipotesis": [
     {
-      "id": "H-W01-04",
-      "nombre": "NEAR OB Mitigation Long",
+      "id": "H-W01-07",
+      "nombre": "ZEC FVG Retest Lower Sweep",
+      "familia": "FVG_IMBALANCE",
+      "temporalidad": "15m",
+      "direccion": "LONG",
+      "regla_entrada": "close > open AND low <= (high[2] + low[1]) / 2 AND vol_delta_24h_pct < -20.0",
+      "regla_salida": "SL en low - 1.2 * atr_24h_pct * close; TP en entry + 2.5 * atr_24h_pct * close; TimeStop en 24 velas",
+      "setup_tecnico": {
+        "tipo_senal": "FVG_RETEST",
+        "ema_trend": 200,
+        "lookback": 20,
+        "rsi_len": 14,
+        "rsi_umbral": 40.0,
+        "smc_umbral": 0.35,
+        "sl_atr": 1.2,
+        "tp_atr": 2.5,
+        "time_stop_velas": 24
+      },
+      "justificacion_cuantitativa": "ZEC muestra divergencia bajista extrema de volumen con delta negativo y precio testeando FVG diario para reversion alcista."
+    },
+    {
+      "id": "H-W01-08",
+      "nombre": "NEAR Institutional OB Mitigation",
       "familia": "INSTITUTIONAL_ORDER_BLOCK",
       "temporalidad": "1h",
       "direccion": "LONG",
-      "regla_entrada": "Precio retrocede y testea el Order Block alcista previo con volumen decreciente en la caida y delta institucional positivo.",
-      "regla_salida": "TP a 3.0 ATR, SL bajo el minimo del OB institucional a 1.5 ATR, TimeStop a 36 velas de 1h.",
+      "regla_entrada": "close > open AND low <= lowest(low, 10) AND poc_dist_pct < -1.0",
+      "regla_salida": "SL en low - 1.5 * atr_24h_pct * close; TP en entry + 3.0 * atr_24h_pct * close; TimeStop en 36 velas",
       "setup_tecnico": {
         "tipo_senal": "OB_MITIGATION",
-        "ema_trend": 200,
-        "lookback": 50,
+        "ema_trend": 100,
+        "lookback": 30,
         "rsi_len": 14,
         "rsi_umbral": 45.0,
         "smc_umbral": 1.2,
@@ -24,50 +45,28 @@
         "tp_atr": 3.0,
         "time_stop_velas": 36
       },
-      "justificacion_cuantitativa": "NEAR muestra caida de retornos de 7 dias y delta contractivo, propiciando mitigacion en soporte institucional."
+      "justificacion_cuantitativa": "NEAR se encuentra mitigando un Order Block institucional en temporalidad de 1h tras barrido de liquidez inferior y POC alejado."
     },
     {
-      "id": "H-W01-05",
-      "nombre": "APT FVG Retest Long",
-      "familia": "FVG_IMBALANCE",
+      "id": "H-W01-09",
+      "nombre": "OP POC Volume Profile Reclaim",
+      "familia": "POC_VOLUME_PROFILE",
       "temporalidad": "15m",
       "direccion": "LONG",
-      "regla_entrada": "Precio penetra Fair Value Gap alcista en 15m con POC cercano y vol_delta_24h_pct negativo pero recuperandose.",
-      "regla_salida": "TP a 2.8 ATR, SL a 1.3 ATR bajo el desequilibrio, TimeStop a 24 velas de 15m.",
+      "regla_entrada": "close > open AND poc_dist_pct < -5.0 AND avg_vol_24h > 5000000.0",
+      "regla_salida": "SL en low - 1.3 * atr_24h_pct * close; TP en entry + 2.8 * atr_24h_pct * close; TimeStop en 30 velas",
       "setup_tecnico": {
-        "tipo_senal": "FVG_RETEST",
-        "ema_trend": 100,
-        "lookback": 20,
-        "rsi_len": 14,
-        "rsi_umbral": 48.0,
-        "smc_umbral": 0.35,
-        "sl_atr": 1.3,
-        "tp_atr": 2.8,
-        "time_stop_velas": 24
-      },
-      "justificacion_cuantitativa": "APT mantiene OI elevado y POC favorable, permitiendo capturar ineficiencias de precio en temporalidad baja."
-    },
-    {
-      "id": "H-W01-06",
-      "nombre": "HYPE Sweep Reclaim Long",
-      "familia": "LIQUIDITY_SWEEP_REVERSAL",
-      "temporalidad": "15m",
-      "direccion": "LONG",
-      "regla_entrada": "Barrido rapido del minimo de las ultimas 20 velas seguido de cierre alcista inmediato con volumen superior al promedio.",
-      "regla_salida": "TP a 3.2 ATR, SL a 1.4 ATR bajo la mecha del barrido, TimeStop a 30 velas de 15m.",
-      "setup_tecnico": {
-        "tipo_senal": "SWEEP_RECLAIM",
-        "ema_trend": 100,
+        "tipo_senal": "POC_RECLAIM",
+        "ema_trend": 200,
         "lookback": 20,
         "rsi_len": 14,
         "rsi_umbral": 42.0,
-        "smc_umbral": 1.3,
-        "sl_atr": 1.4,
-        "tp_atr": 3.2,
+        "smc_umbral": 0.25,
+        "sl_atr": 1.3,
+        "tp_atr": 2.8,
         "time_stop_velas": 30
       },
-      "justificacion_cuantitativa": "HYPE posee tendencia alcista de 7 dias positiva y alta actividad de volumen institucional para absorcion de stops."
+      "justificacion_cuantitativa": "OP presenta una distancia al POC de -5.95 pct con alta liquidez institucional, permitiendo buscar el reverso hacia la media de volumen."
     }
-  ],
-  "fecha_auditoria_vet": "2026-12-18 10:19 VET"
+  ]
 }
